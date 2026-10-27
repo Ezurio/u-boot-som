@@ -40,8 +40,8 @@ static struct _drams {
 	struct dram_timing_info *pdram_timing;
 	char *name;
 } frdm_drams[2] = {
-	{0x10, &dram_timing_1GB, "1GB DRAM" },
-	{0x18, &dram_timing_2GB, "2GB DRAM" },
+	{0x10, &dram_timing_1GB, "1GB" },
+	{0x18, &dram_timing_2GB, "2GB" },
 };
 
 int spl_board_boot_device(enum boot_device boot_dev_spl)
