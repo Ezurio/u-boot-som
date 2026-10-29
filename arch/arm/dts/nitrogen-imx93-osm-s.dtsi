@@ -285,7 +285,7 @@
 				regulator-always-on;
 			};
 
-			ldo_snvs_reg: LDO_SNVS {
+			ldo_snvs_reg: LDO-SNVS {
 				regulator-name = "NVCC_SNVS_1V8";
 				regulator-min-microvolt = <1200000>;
 				regulator-max-microvolt = <3400000>;
