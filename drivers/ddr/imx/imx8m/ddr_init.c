@@ -48,7 +48,12 @@
 #define CCGR_DDRMIX			CCGR_DDR1
 #endif
 
-static bool ddrmix_initialized;
+/*
+ * ddr_init() runs from board_init_f(), before the SPL clears its BSS, so a
+ * BSS variable holds whatever the OCRAM contained at power-on. Keep the flag
+ * in .data, which is loaded together with the SPL image.
+ */
+static bool ddrmix_initialized __section(".data") = false;
 
 static unsigned int g_cdd_rr_max[4];
 static unsigned int g_cdd_rw_max[4];
