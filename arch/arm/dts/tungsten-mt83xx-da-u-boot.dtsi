@@ -9,6 +9,15 @@
 	bootph-pre-ram;
 };
 
+/* Serial number for the fastboot USB descriptor comes from the e-fuse MAC cell. */
+&efuse {
+	bootph-pre-ram;
+};
+
+&mac_address {
+	bootph-pre-ram;
+};
+
 &ssusb0 {
 	dr_mode = "peripheral";
 	bootph-pre-ram;
