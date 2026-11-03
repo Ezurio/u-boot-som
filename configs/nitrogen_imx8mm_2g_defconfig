@@ -1,3 +1,0 @@
-#include <configs/nitrogen_imx8mm_defconfig>
-
-CONFIG_NITROGEN_IMX8MM_2GB=y
