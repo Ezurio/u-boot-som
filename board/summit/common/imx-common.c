@@ -6,11 +6,14 @@
  *
  */
 #include <env.h>
+#include <fdtdec.h>
+#include <fuse.h>
 #include <mmc.h>
 #include <env_internal.h>
 #include <linux/sizes.h>
 #include <net-common.h> 
 
+#include <asm/armv8/mmu.h>
 #include <asm/mach-imx/boot_mode.h>
 #include <asm/arch/ddr.h>
 #include <asm/arch/sys_proto.h>
@@ -33,7 +36,7 @@ void set_serial_number(void)
 
 	imx_get_mac_from_fuse(0, mac);
 	if (!is_valid_ethaddr(mac)) {
-		printf("fuse not set, can't set serial\n");
+		printf("fuse not set, can't set serial number\n");
 		return;
 	}
 
@@ -239,3 +242,283 @@ int erase_ddr(struct dram_cfg_param *data, int data_size,
 	
 	return data_size;
 };
+
+/*
+ * The DDR tables are too big to keep a second copy of them in SRAM, so a set
+ * of patches is applied to them in place. The values it replaces are kept in
+ * ddr_saved[], which allows to take the set back.
+ */
+#define DDR_SAVED_MAX	64
+
+static u32 ddr_saved[DDR_SAVED_MAX];
+
+/* Write the values of a patch into a table, or put the saved ones back */
+static void ddr_patch_values(struct dram_cfg_param *data, int data_size,
+			     const struct ddr_patch *p, u32 *saved, bool apply)
+{
+	int i, j;
+	int start_pos = 0;
+
+	for (i = 0; i < p->num; i++) {
+		/* Registers are in order, continue after the last one found */
+		for (j = start_pos; j < data_size; j++) {
+			if (data[j].reg == p->cfg[i].reg)
+				break;
+		}
+		if (j == data_size) {
+			printf("DDR patch error: register 0x%x not found in data\n",
+			       p->cfg[i].reg);
+			continue;
+		}
+
+		if (apply) {
+			saved[i] = data[j].val;
+			data[j].val = p->cfg[i].val;
+		} else {
+			data[j].val = saved[i];
+		}
+		start_pos = j + 1;
+	}
+}
+
+static void ddr_patch_table(struct dram_cfg_param *data, unsigned int *num,
+			    const struct ddr_patch *p, u32 **saved, bool apply)
+{
+	if (p->erase) {
+		*num = apply ? erase_ddr_keep(data, *num, p->erase, p->num) :
+			       restore_ddr(data, *num, p->erase, p->num);
+		return;
+	}
+
+	if (*saved + p->num > ddr_saved + DDR_SAVED_MAX) {
+		puts("DDR patch error: no room for the replaced values\n");
+		return;
+	}
+
+	ddr_patch_values(data, *num, p, *saved, apply);
+	*saved += p->num;
+}
+
+void ddr_patch_set(struct dram_timing_info *t, const struct ddr_patch *set,
+		   int num, bool apply)
+{
+	u32 *saved = ddr_saved;
+	unsigned int i;
+	int n;
+
+	for (n = 0; n < num; n++) {
+		const struct ddr_patch *p = &set[n];
+
+		switch (p->table) {
+		case DDR_TBL_DDRC:
+			ddr_patch_table(t->ddrc_cfg, &t->ddrc_cfg_num, p,
+					&saved, apply);
+			break;
+		case DDR_TBL_PHY:
+			ddr_patch_table(t->ddrphy_cfg, &t->ddrphy_cfg_num, p,
+					&saved, apply);
+			break;
+		case DDR_TBL_PIE:
+			ddr_patch_table(t->ddrphy_pie, &t->ddrphy_pie_num, p,
+					&saved, apply);
+			break;
+		default:
+			for (i = 0; i < t->fsp_msg_num; i++) {
+				if (p->table != DDR_TBL_FSP_ALL &&
+				    p->table != DDR_TBL_FSP(i))
+					continue;
+				ddr_patch_table(t->fsp_msg[i].fsp_cfg,
+						&t->fsp_msg[i].fsp_cfg_num, p,
+						&saved, apply);
+			}
+			break;
+		}
+	}
+}
+
+/*
+ * Same as erase_ddr(), but the erased entries are moved behind the end of
+ * the shortened table instead of being dropped, so restore_ddr() can put
+ * them back. The reg of a moved entry holds its original position, the reg
+ * itself is taken from regs_to_erase[] when restoring. All the registers
+ * must be present in the table.
+ */
+int erase_ddr_keep(struct dram_cfg_param *data, int data_size,
+		   const u32 *regs_to_erase, int erase_size)
+{
+	struct dram_cfg_param tmp;
+	int i, j, k;
+	int end_pos = data_size - 1;
+
+	for (i = erase_size - 1; i >= 0; i--) {
+		for (j = end_pos; j >= 0; j--) {
+			if (data[j].reg != regs_to_erase[i])
+				continue;
+
+			tmp = data[j];
+			for (k = j; k < data_size - 1; k++)
+				data[k] = data[k + 1];
+			data[--data_size].val = tmp.val;
+			data[data_size].reg = j;
+			end_pos = j - 1;
+			break;
+		}
+		if (j < 0) {
+			printf("DDR erase warning: register 0x%x not found in data\n",
+			       regs_to_erase[i]);
+		}
+	}
+
+	return data_size;
+}
+
+/* Undo erase_ddr_keep() using the same regs_to_erase[]. */
+int restore_ddr(struct dram_cfg_param *data, int data_size,
+		const u32 *regs_to_erase, int erase_size)
+{
+	struct dram_cfg_param tmp;
+	int i, k, pos;
+
+	for (i = 0; i < erase_size; i++) {
+		pos = data[data_size].reg;
+		tmp.reg = regs_to_erase[i];
+		tmp.val = data[data_size].val;
+		for (k = data_size; k > pos; k--)
+			data[k] = data[k - 1];
+		data[pos] = tmp;
+		data_size++;
+	}
+
+	return data_size;
+}
+
+#if defined(CONFIG_XPL_BUILD)
+#define MEMORY_FUSE_BANK	14
+#define MEMORY_FUSE_WORD	3
+
+static const struct ddr_variant *ddr_find(const struct ddr_config *cfg, u32 id)
+{
+	int i;
+
+	for (i = 0; i < cfg->num; i++) {
+		if (cfg->variants[i].id == id)
+			return &cfg->variants[i];
+	}
+
+	for (i = 0; i < cfg->num_manual; i++) {
+		if (cfg->manual[i].id == id)
+			return &cfg->manual[i];
+	}
+
+	return NULL;
+}
+
+/* Try the variants in turn and keep the DDR initialized as the one found */
+static const struct ddr_variant *ddr_autodetect(const struct ddr_config *cfg)
+{
+	int i;
+
+	for (i = 0; i < cfg->num; i++) {
+		const struct ddr_variant *v = &cfg->variants[i];
+
+		printf("DDR: trying %s\n", v->name);
+		cfg->patch(v->id, true);
+
+		if (!ddr_init(cfg->timing)) {
+			u32 mr8 = lpddr4_mr_read(1, 8) & 0xff;
+
+			printf("DDR: MR8=0x%02x\n", mr8);
+
+			if ((mr8 & 0xfc) == v->mr8) {
+				printf("DDR: found %s\n", v->name);
+				return v;
+			}
+		}
+
+		cfg->patch(v->id, false);
+	}
+
+	puts("DDR: No suitable DRAM found, using the smallest\n");
+
+	return NULL;
+}
+
+void imx8m_ddr_init(const struct ddr_config *cfg)
+{
+	const struct ddr_variant *v;
+	bool done = false;
+	u32 ctrl = 0;
+
+	if (cfg->id) {
+		v = ddr_find(cfg, cfg->id);
+	} else {
+		fuse_read(MEMORY_FUSE_BANK, MEMORY_FUSE_WORD, &ctrl);
+
+		v = ddr_find(cfg, ctrl & 0xff);
+		if (!v) {
+			v = ddr_autodetect(cfg);
+			done = v;
+		}
+		if (!v)
+			v = &cfg->variants[cfg->num - 1];
+	}
+	if (!done) {
+		cfg->patch(v->id, true);
+		ddr_init(cfg->timing);
+	}
+
+	gd->ram_size = v->size;
+}
+#endif
+
+#if !defined(CONFIG_XPL_BUILD)
+/*
+ * The i.MX8M memory map has fixed DRAM1 and DRAM2 entries sized for the
+ * largest board. Only the entries that have a bank are rewritten by
+ * enable_caches(), so size them to the RAM there is, or drop them, to not map
+ * what is not there. DRAM1 is at most 3GB as it can't cross 4GB.
+ */
+#define IMX_DRAM1_MAX	(SZ_4G - SZ_1G)
+
+static void imx_fit_dram_map(phys_size_t size)
+{
+	struct mm_region *region;
+
+	for (region = mem_map; region->size || region->attrs; region++) {
+		if (region->phys == CFG_SYS_SDRAM_BASE)
+			region->size = min_t(phys_size_t, size, IMX_DRAM1_MAX);
+		else if (region->phys != SZ_4G)
+			continue;
+		else if (size > IMX_DRAM1_MAX)
+			region->size = size - IMX_DRAM1_MAX;
+		else
+			memset(region, 0, sizeof(*region));
+	}
+}
+
+/*
+ * SPL has put the detected banks into the control device tree, the total
+ * size of them is the RAM there is. gd->dram[] is filled again later by
+ * dram_init_banksize().
+ */
+int imx_dt_sdram_size(phys_size_t *size)
+{
+	int bank, ret;
+
+	memset(gd->dram, 0, sizeof(gd->dram));
+	ret = fdtdec_setup_memory_banksize();
+	if (ret)
+		return ret;
+
+	*size = 0;
+	for (bank = 0; bank < CONFIG_NR_DRAM_BANKS; bank++)
+		*size += gd->dram[bank].size;
+
+	if (!*size)
+		return -EINVAL;
+
+	imx_fit_dram_map(*size);
+
+	return 0;
+}
+#endif

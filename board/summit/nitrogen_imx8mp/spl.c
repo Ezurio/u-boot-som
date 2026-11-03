@@ -15,7 +15,7 @@
 #include <asm/arch/sys_proto.h>
 #include <asm/mach-imx/boot_mode.h>
 
-void nitrogen_imx8mp_ddr_patch(void);
+void nitrogen_imx8mp_dram_init(void);
 
 int spl_board_boot_device(enum boot_device boot_dev_spl)
 {
@@ -24,8 +24,7 @@ int spl_board_boot_device(enum boot_device boot_dev_spl)
 
 void spl_dram_init(void)
 {
-	nitrogen_imx8mp_ddr_patch();
-	ddr_init(&dram_timing);
+	nitrogen_imx8mp_dram_init();
 }
 
 void spl_board_init(void)

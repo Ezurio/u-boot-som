@@ -1,0 +1,3 @@
+#include <configs/nitrogen_imx8mp_defconfig>
+#include <configs/nitrogen_imx8m_usb.config>
+#include <configs/nitrogen_imx8mp_usb.config>

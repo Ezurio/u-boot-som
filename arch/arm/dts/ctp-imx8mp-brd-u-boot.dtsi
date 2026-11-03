@@ -6,6 +6,11 @@
 #include "imx8mp-u-boot.dtsi"
 
 / {
+	/* SPL fills in the DRAM banks, the node has to be in the SPL dtb */
+	memory@40000000 {
+		bootph-pre-ram;
+	};
+
 	wdt-reboot {
 		compatible = "wdt-reboot";
 		wdt = <&wdog1>;

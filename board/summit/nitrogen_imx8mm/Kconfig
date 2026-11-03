@@ -14,7 +14,17 @@ config IMX_CONFIG
 
 choice
 	prompt "Nitrogen iMX8MM RAM Variant"
-	default NITROGEN_IMX8MM_2GB
+	default NITROGEN_IMX8MM_DDR_AUTODETECT
+
+config NITROGEN_IMX8MM_DDR_AUTODETECT
+	bool "Detect the RAM variant at boot"
+	help
+	  Use the variant given by the memory fuse if it is programmed, else
+	  try the variants one after another in SPL and keep the one whose
+	  LPDDR4 MR8 matches. The detected size is written by SPL into the
+	  memory node of the device tree. The smallest variant is used if
+	  nothing matches. The MR8 values in lpddr4_patches.c are
+	  placeholders for now, the MR registers read are printed.
 
 config NITROGEN_IMX8MM_1GB
 	bool "1GB RAM"

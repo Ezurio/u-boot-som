@@ -7,7 +7,12 @@
 
 #include <linux/types.h> 
 #include <linux/sizes.h>
-#include <fuse.h>
+#include <linux/errno.h>
+#include <asm/global_data.h>
+#include <stdio.h>
+#include "../common/imx-common.h"
+
+DECLARE_GLOBAL_DATA_PTR;
 
 enum nitrogen_imx8mm_ddr_patch_control {
 	DDR_PATCH_1GB = 1,
@@ -15,15 +20,11 @@ enum nitrogen_imx8mm_ddr_patch_control {
 	DDR_PATCH_4GB = 3,
 };
 
-#define MEMORY_FUSE_BANK 14
-#define MEMORY_FUSE_WORD 3
-
 #if defined(CONFIG_XPL_BUILD)
-#include "../common/imx-common.h"
 
 extern struct dram_timing_info dram_timing;
 
-static struct dram_cfg_param ddr_ddrc_cfg_1gb_patch[] = {
+static const struct dram_cfg_param ddr_ddrc_cfg_1gb_patch[] = {
 	{0x3d400000, 0xa1081020},
 	{0x3d400020, 0x223},
 	{0x3d40020c, 0x1f000000},
@@ -34,11 +35,11 @@ static struct dram_cfg_param ddr_ddrc_cfg_1gb_patch[] = {
 	{0x3d403020, 0x21},
 };
 
-static struct dram_cfg_param ddr_ddrphy_cfg_1gb_patch[] = {
+static const struct dram_cfg_param ddr_ddrphy_cfg_1gb_patch[] = {
 	{0x00020018, 0x1},
 };
 
-static u32 ddr_ddrphy_cfg_1gb_erase[] = {
+static const u32 ddr_ddrphy_cfg_1gb_erase[] = {
 	0x0001205f, 0x0001215f, 0x0001305f, 0x0001315f,
 	0x0011205f, 0x0011215f, 0x0011305f, 0x0011315f,
 	0x0021205f, 0x0021215f, 0x0021305f, 0x0021315f,
@@ -53,7 +54,7 @@ static u32 ddr_ddrphy_cfg_1gb_erase[] = {
 	0x00212043, 0x00212143, 0x00213043, 0x00213143,
 };
 
-static u32 ddr_phy_pie_1gb_erase[] = {
+static const u32 ddr_phy_pie_1gb_erase[] = {
 	0x00012011, 0x00012012, 0x00012013, 0x00012018,
 	0x00012002, 0x000120b2, 0x000121b4, 0x000122b4,
 	0x000123b4, 0x000124b4, 0x000125b4, 0x000126b4,
@@ -63,144 +64,101 @@ static u32 ddr_phy_pie_1gb_erase[] = {
 	0x000135b4, 0x000136b4, 0x000137b4, 0x000138b4,
 };
 
-static u32 ddr_fsp_1gb_erase[] = {
+static const u32 ddr_fsp_1gb_erase[] = {
 	0x0005402b,
 	0x0005402c,
 };
 
-static struct dram_cfg_param ddr_ddrc_cfg_4gb_patch[] = {
+static const struct dram_cfg_param ddr_ddrc_cfg_4gb_patch[] = {
 	{0x3d400000, 0xa3080020},
 	{0x3d400200, 0x17},
 };
 
-static struct dram_cfg_param ddr_fsp_4gb_patch[] = {
+static const struct dram_cfg_param ddr_fsp_4gb_patch[] = {
 	{0x00054012, 0x310},
 	{0x0005402c, 0x3},
 };
 
-/* Helper function to patch all FSP messages with the same configuration */
-static void patch_all_fsp(struct dram_timing_info *timing,
-			  struct dram_cfg_param *patch, int patch_size)
+/* The 2GB base tables are patched for the other variants */
+static const struct ddr_patch ddr_set_1gb[] = {
+	/* Erase what 1GB does not have, the value patches are for what is left */
+	DDR_ERASE(DDR_TBL_PHY, ddr_ddrphy_cfg_1gb_erase),
+	DDR_ERASE(DDR_TBL_PIE, ddr_phy_pie_1gb_erase),
+	DDR_ERASE(DDR_TBL_FSP_ALL, ddr_fsp_1gb_erase),
+	DDR_PATCH(DDR_TBL_DDRC, ddr_ddrc_cfg_1gb_patch),
+	DDR_PATCH(DDR_TBL_PHY, ddr_ddrphy_cfg_1gb_patch),
+};
+
+static const struct ddr_patch ddr_set_4gb[] = {
+	DDR_PATCH(DDR_TBL_DDRC, ddr_ddrc_cfg_4gb_patch),
+	DDR_PATCH(DDR_TBL_FSP_ALL, ddr_fsp_4gb_patch),
+};
+
+#define DDR_APPLY(set)	ddr_patch_set(&dram_timing, set, ARRAY_SIZE(set), apply)
+
+/*
+ * Put the 2GB base tables into the state required for a variant, or back
+ * to the base state. Everything is done in place, a variant must be
+ * reverted before the next one is applied.
+ */
+static void ddr_variant(u32 id, bool apply)
 {
-	for (unsigned int i = 0; i < timing->fsp_msg_num; i++) {
-		patch_ddr(timing->fsp_msg[i].fsp_cfg,
-			  timing->fsp_msg[i].fsp_cfg_num,
-			  patch, patch_size);
+	switch (id) {
+	case DDR_PATCH_1GB:
+		DDR_APPLY(ddr_set_1gb);
+		break;
+	case DDR_PATCH_4GB:
+		DDR_APPLY(ddr_set_4gb);
+		break;
+	default:
+		/* 2GB base config, no patches needed */
+		break;
 	}
 }
 
-/* Helper function to erase registers from all FSP messages */
-static void erase_all_fsp(struct dram_timing_info *timing,
-			  u32 *regs_to_erase, int erase_size)
-{
-	for (unsigned int i = 0; i < timing->fsp_msg_num; i++) {
-		int new_size = erase_ddr(timing->fsp_msg[i].fsp_cfg,
-					 timing->fsp_msg[i].fsp_cfg_num,
-					 regs_to_erase, erase_size);
-		timing->fsp_msg[i].fsp_cfg_num = new_size;
-	}
-}
+/* Tried from the largest to the smallest */
+static const struct ddr_variant ddr_variants[] = {
+	{ DDR_PATCH_4GB, SZ_4G, 0x10, "4GB" },
+	{ DDR_PATCH_2GB, SZ_2G, 0x10, "2GB" },
+	{ DDR_PATCH_1GB, SZ_1G, 0x10, "1GB" },
+};
 
-void nitrogen_imx8mm_ddr_patch(void)
-{
-	u32 ctrl = 0;
-	int new_size;
-	bool done = false;
-
-	fuse_read(MEMORY_FUSE_BANK, MEMORY_FUSE_WORD, &ctrl);
-
-	while (!done) {
-		switch (ctrl & 0xff) {
-		case DDR_PATCH_1GB:
-			/* Erase registers not present in 1GB first */
-			new_size = erase_ddr(dram_timing.ddrphy_cfg,
-						 dram_timing.ddrphy_cfg_num,
-						 ddr_ddrphy_cfg_1gb_erase,
-						 ARRAY_SIZE(ddr_ddrphy_cfg_1gb_erase));
-			dram_timing.ddrphy_cfg_num = new_size;
-
-			new_size = erase_ddr(dram_timing.ddrphy_pie,
-						 dram_timing.ddrphy_pie_num,
-						 ddr_phy_pie_1gb_erase,
-						 ARRAY_SIZE(ddr_phy_pie_1gb_erase));
-			dram_timing.ddrphy_pie_num = new_size;
-
-			erase_all_fsp(&dram_timing, ddr_fsp_1gb_erase,
-				      ARRAY_SIZE(ddr_fsp_1gb_erase));
-
-			/* Apply value patches to reduced arrays */
-			patch_ddr(dram_timing.ddrc_cfg, dram_timing.ddrc_cfg_num,
-				  ddr_ddrc_cfg_1gb_patch,
-				  ARRAY_SIZE(ddr_ddrc_cfg_1gb_patch));
-			patch_ddr(dram_timing.ddrphy_cfg, dram_timing.ddrphy_cfg_num,
-				  ddr_ddrphy_cfg_1gb_patch,
-				  ARRAY_SIZE(ddr_ddrphy_cfg_1gb_patch));
-			done = true;
-			break;
-
-		case DDR_PATCH_4GB:
-			patch_ddr(dram_timing.ddrc_cfg, dram_timing.ddrc_cfg_num,
-				  ddr_ddrc_cfg_4gb_patch,
-				  ARRAY_SIZE(ddr_ddrc_cfg_4gb_patch));
-			patch_all_fsp(&dram_timing, ddr_fsp_4gb_patch,
-				      ARRAY_SIZE(ddr_fsp_4gb_patch));
-			done = true;
-			break;
-
-		case DDR_PATCH_2GB:
-			/* 2GB base config, no patches needed */
-			done = true;
-			break;
-
-		default:
+static const struct ddr_config ddr_config = {
+	.timing = &dram_timing,
+	.variants = ddr_variants,
+	.num = ARRAY_SIZE(ddr_variants),
 #if defined(CONFIG_NITROGEN_IMX8MM_1GB)
-			ctrl = DDR_PATCH_1GB;
+	.id = DDR_PATCH_1GB,
+#elif defined(CONFIG_NITROGEN_IMX8MM_2GB)
+	.id = DDR_PATCH_2GB,
 #elif defined(CONFIG_NITROGEN_IMX8MM_4GB)
-			ctrl = DDR_PATCH_4GB;
-#else
-			ctrl = DDR_PATCH_2GB;
+	.id = DDR_PATCH_4GB,
 #endif
-			break;
-		}
-	}
+	.patch = ddr_variant,
+};
+
+void nitrogen_imx8mm_dram_init(void)
+{
+	imx8m_ddr_init(&ddr_config);
 }
 
-#else
+#endif
 
+/*
+ * SPL: the size found by the DRAM init above goes to gd->ram_size, the
+ * generic SPL_ATF code then fills the memory node of the device tree from
+ * gd->dram[]. The dts node must have room for both banks.
+ * U-Boot proper: the size is read back from the device tree SPL has patched.
+ */
 int board_phys_sdram_size(phys_size_t *size)
 {
-	u32 ctrl = 0;
-
 	if (!size)
 		return -EINVAL;
 
-	fuse_read(MEMORY_FUSE_BANK, MEMORY_FUSE_WORD, &ctrl);
+	if (!IS_ENABLED(CONFIG_XPL_BUILD))
+		return imx_dt_sdram_size(size);
 
-	switch (ctrl & 0xff) {
-	case DDR_PATCH_1GB:
-		*size = SZ_1G;
-		break;
-
-	case DDR_PATCH_2GB:
-		*size = SZ_2G;
-		break;
-
-	case DDR_PATCH_4GB:
-		*size = SZ_4G;
-		break;
-
-	default:
-#if defined(CONFIG_NITROGEN_IMX8MM_1GB)
-		*size = SZ_1G;
-#elif defined(CONFIG_NITROGEN_IMX8MM_4GB)
-		*size = SZ_4G;
-#else
-		*size = SZ_2G;
-#endif
-		break;
-	}
+	*size = gd->ram_size;
 
 	return 0;
 }
-
-#endif

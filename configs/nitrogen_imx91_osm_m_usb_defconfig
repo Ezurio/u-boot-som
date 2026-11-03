@@ -1,0 +1,2 @@
+#include <configs/nitrogen_imx91_osm_m_defconfig>
+#include <configs/nitrogen_imx9_usb.config>

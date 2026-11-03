@@ -1,4 +1,4 @@
-#include <configs/nitrogen_imx8mp_2g_r2_defconfig>
+#include <configs/nitrogen_imx8mp_defconfig>
 
 CONFIG_DEFAULT_DEVICE_TREE="ctp-imx8mp-brd"
 CONFIG_TARGET_NITROGEN_IMX8MP=n

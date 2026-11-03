@@ -1,3 +1,0 @@
-#include <configs/nitrogen_imx8mp_2g_r2_defconfig>
-
-CONFIG_NITROGEN_IMX8MP_8GB=y
