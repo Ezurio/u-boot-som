@@ -50,9 +50,6 @@ void ddr_patch_set(struct dram_timing_info *t, const struct ddr_patch *set,
 
 int imx_dt_sdram_size(phys_size_t *size);
 
-/* MR8 that is not known yet, it never matches */
-#define DDR_MR_TBD	0xfffe
-
 /* A DRAM the board can have, id is the value of the memory fuse for it */
 struct ddr_variant {
 	u8 id;
