@@ -197,7 +197,7 @@ static const struct ddr_config ddr_config = {
 
 void nitrogen_imx8mp_dram_init(void)
 {
-	imx8m_ddr_init(&ddr_config);
+	imx_ddr_init(&ddr_config);
 }
 
 #endif /* CONFIG_XPL_BUILD */

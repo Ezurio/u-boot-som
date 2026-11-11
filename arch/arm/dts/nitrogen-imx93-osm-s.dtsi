@@ -60,9 +60,9 @@
 			linux,cma-default;
 		};
 
-		ele_reserved: ele-reserved@a4120000 {
+		ele_reserved: ele-reserved@87de0000 {
 			compatible = "shared-dma-pool";
-			reg = <0 0xa4120000 0 0x100000>;
+			reg = <0 0x87de0000 0 0x100000>;
 			no-map;
 		};
 	};
@@ -150,14 +150,14 @@
 		status = "disabled";
 
 		pinctrl-names = "default";
-		pinctrl-0 = <&pinctrl_wifi_wakeup>;
+		pinctrl-0 = <&pinctrl_wifi_wake>, <&pinctrl_bt_wake>;
 
 		wifi-wake {
 			label = "Wi-Fi Wake Up";
 			linux,code = <KEY_WAKEUP>;
 			wakeup-source;
 
-			interrupts-extended = <&gpio2 8 IRQ_TYPE_LEVEL_LOW>;	/* SDIO_HOST_WAKE# */
+			interrupts-extended = <&gpio2 8 IRQ_TYPE_EDGE_FALLING>;	/* SDIO_HOST_WAKE# */
 			interrupt-names = "irq";
 		};
 
@@ -166,7 +166,7 @@
 			linux,code = <KEY_WAKEUP>;
 			wakeup-source;
 
-			interrupts-extended = <&gpio2 2 IRQ_TYPE_LEVEL_LOW>;	/* UART_HOST_WAKE# */
+			interrupts-extended = <&gpio2 2 IRQ_TYPE_EDGE_FALLING>;	/* UART_HOST_WAKE# */
 			interrupt-names = "irq";
 		};
 	};
@@ -532,9 +532,14 @@
 		>;
 	};
 
-	pinctrl_wifi_wakeup: wifiwakeupgrp {
+	pinctrl_wifi_wake: wifiwakegrp {
 		fsl,pins = <
 			MX93_PAD_GPIO_IO08__GPIO2_IO08				0x131e	/* SDIO_HOST_WAKE# (K14) */
+		>;
+	};
+
+	pinctrl_bt_wake: btwakegrp {
+		fsl,pins = <
 			MX93_PAD_GPIO_IO02__GPIO2_IO02				0x131e	/* UART_HOST_WAKE# (C16) */
 		>;
 	};

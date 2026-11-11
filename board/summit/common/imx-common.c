@@ -18,6 +18,8 @@
 #include <asm/arch/ddr.h>
 #include <asm/arch/sys_proto.h>
 #include <asm/global_data.h>
+#include <asm/io.h>
+#include <linux/delay.h>
 
 #include "imx-common.h"
 
@@ -323,6 +325,19 @@ void ddr_patch_set(struct dram_timing_info *t, const struct ddr_patch *set,
 					&saved, apply);
 			break;
 		default:
+#if defined(CONFIG_ARCH_IMX9)
+			/* Fixed size table without a count, erase is not possible */
+			if (p->table >= DDR_TBL_FSPCFG0 && p->table < DDR_TBL_FSP0) {
+				i = p->table - DDR_TBL_FSPCFG0;
+				if (t->fsp_cfg && i < t->fsp_cfg_num) {
+					unsigned int num = ARRAY_SIZE(t->fsp_cfg[i].ddrc_cfg);
+
+					ddr_patch_table(t->fsp_cfg[i].ddrc_cfg, &num,
+							p, &saved, apply);
+				}
+				break;
+			}
+#endif
 			for (i = 0; i < t->fsp_msg_num; i++) {
 				if (p->table != DDR_TBL_FSP_ALL &&
 				    p->table != DDR_TBL_FSP(i))
@@ -413,6 +428,67 @@ static const struct ddr_variant *ddr_find(const struct ddr_config *cfg, u32 id)
 	return NULL;
 }
 
+#if defined(CONFIG_ARCH_IMX9)
+#define SRC_DDRC_SW_CTRL		0x44461020
+#define SRC_DDRPHY_SINGLE_RESET_SW_CTRL	0x44461424
+
+void imx9_ddr_reset(void)
+{
+	/* Clear PwrOkIn via DDRMIX register */
+	setbits_32(SRC_DDRPHY_SINGLE_RESET_SW_CTRL, BIT(0));
+	/* Power off the DDRMIX */
+	setbits_32(SRC_DDRC_SW_CTRL, BIT(31));
+
+	udelay(50);
+
+	/* Power up the DDRMIX */
+	clrbits_32(SRC_DDRC_SW_CTRL, BIT(31));
+	setbits_32(SRC_DDRC_SW_CTRL, BIT(0));
+	udelay(10);
+	clrbits_32(SRC_DDRC_SW_CTRL, BIT(0));
+	udelay(10);
+}
+
+/*
+ * ddr_init() raises the turnaround times of these two registers in the FSP
+ * tables once the DDR is trained, see update_umctl2_rank_space_setting().
+ * A failed try must not leave its values behind.
+ */
+static void ddr_trained_regs(struct dram_timing_info *t, bool save)
+{
+	static struct { u32 cfg0, cfg4; } saved[4];
+	unsigned int i, j;
+
+	for (i = 0; i < min(t->fsp_cfg_num, ARRAY_SIZE(saved)); i++) {
+		struct dram_cfg_param *c = t->fsp_cfg[i].ddrc_cfg;
+
+		for (j = 0; j < ARRAY_SIZE(t->fsp_cfg->ddrc_cfg); j++) {
+			u32 *keep;
+
+			switch (c[j].reg) {
+			case REG_DDR_TIMING_CFG_0:
+				keep = &saved[i].cfg0;
+				break;
+			case REG_DDR_TIMING_CFG_4:
+				keep = &saved[i].cfg4;
+				break;
+			default:
+				continue;
+			}
+
+			if (save)
+				*keep = c[j].val;
+			else
+				c[j].val = *keep;
+		}
+	}
+}
+#else
+static void ddr_trained_regs(struct dram_timing_info *t, bool save)
+{
+}
+#endif
+
 /* Try the variants in turn and keep the DDR initialized as the one found */
 static const struct ddr_variant *ddr_autodetect(const struct ddr_config *cfg)
 {
@@ -423,11 +499,12 @@ static const struct ddr_variant *ddr_autodetect(const struct ddr_config *cfg)
 
 		printf("DDR: trying %s\n", v->name);
 		cfg->patch(v->id, true);
+		ddr_trained_regs(cfg->timing, true);
 
 		if (!ddr_init(cfg->timing)) {
 			u32 mr8 = lpddr4_mr_read(1, 8) & 0xff;
 
-			printf("DDR: MR8=0x%02x\n", mr8);
+			debug("DDR: MR8=0x%02x\n", mr8);
 
 			if ((mr8 & 0xfc) == v->mr8) {
 				printf("DDR: found %s\n", v->name);
@@ -435,7 +512,10 @@ static const struct ddr_variant *ddr_autodetect(const struct ddr_config *cfg)
 			}
 		}
 
+		ddr_trained_regs(cfg->timing, false);
 		cfg->patch(v->id, false);
+		if (cfg->reset)
+			cfg->reset();
 	}
 
 	puts("DDR: No suitable DRAM found, using the smallest\n");
@@ -443,7 +523,7 @@ static const struct ddr_variant *ddr_autodetect(const struct ddr_config *cfg)
 	return NULL;
 }
 
-void imx8m_ddr_init(const struct ddr_config *cfg)
+void imx_ddr_init(const struct ddr_config *cfg)
 {
 	const struct ddr_variant *v;
 	bool done = false;
@@ -452,7 +532,9 @@ void imx8m_ddr_init(const struct ddr_config *cfg)
 	if (cfg->id) {
 		v = ddr_find(cfg, cfg->id);
 	} else {
-		fuse_read(MEMORY_FUSE_BANK, MEMORY_FUSE_WORD, &ctrl);
+		/* The memory fuse is only defined for the i.MX8M boards */
+		if (!IS_ENABLED(CONFIG_ARCH_IMX9))
+			fuse_read(MEMORY_FUSE_BANK, MEMORY_FUSE_WORD, &ctrl);
 
 		v = ddr_find(cfg, ctrl & 0xff);
 		if (!v) {

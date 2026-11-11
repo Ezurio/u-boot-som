@@ -23,10 +23,12 @@ enum ddr_table {
 	DDR_TBL_PHY,
 	DDR_TBL_PIE,
 	DDR_TBL_FSP_ALL,
-	DDR_TBL_FSP0,		/* use DDR_TBL_FSP() */
+	DDR_TBL_FSPCFG0 = 8,	/* i.MX9 DDRC settings of a FSP, use DDR_TBL_FSPCFG() */
+	DDR_TBL_FSP0 = 16,	/* use DDR_TBL_FSP() */
 };
 
-#define DDR_TBL_FSP(n)	(DDR_TBL_FSP0 + (n))
+#define DDR_TBL_FSP(n)		(DDR_TBL_FSP0 + (n))
+#define DDR_TBL_FSPCFG(n)	(DDR_TBL_FSPCFG0 + (n))
 
 /* Either register values to write (cfg) or registers to drop (erase) */
 struct ddr_patch {
@@ -69,14 +71,19 @@ struct ddr_config {
 	u8 id;			/* variant selected by the config, 0 is none */
 	/* Put the tables into the state of a variant, or back to the base */
 	void (*patch)(u32 id, bool apply);
+	/* Optional, bring the DDR back to reset after a failed autodetect try */
+	void (*reset)(void);
 };
 
 /*
  * Initialize the DDR of the variant given by the config, else by the memory
- * fuse, else by the autodetect (read the mode registers, compare with the
- * variants), and set gd->ram_size. The variants differ from the base tables
- * by patches.
+ * fuse (i.MX8M only), else by the autodetect (read the mode registers,
+ * compare with the variants), and set gd->ram_size. The variants differ from
+ * the base tables by patches.
  */
-void imx8m_ddr_init(const struct ddr_config *cfg);
+void imx_ddr_init(const struct ddr_config *cfg);
+
+/* Power cycle the DDRMIX, for ddr_config.reset on i.MX9 */
+void imx9_ddr_reset(void);
 
 #endif /* _IMX_COMMON_H_ */

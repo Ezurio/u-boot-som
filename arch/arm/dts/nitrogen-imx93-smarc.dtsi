@@ -64,9 +64,9 @@
 			linux,cma-default;
 		};
 
-		ele_reserved: ele-reserved@a4120000 {
+		ele_reserved: ele-reserved@87de0000 {
 			compatible = "shared-dma-pool";
-			reg = <0 0xa4120000 0 0x100000>;
+			reg = <0 0x87de0000 0 0x100000>;
 			no-map;
 		};
 	};
@@ -149,6 +149,30 @@
 		enable-active-high;
 	};
 
+	wifi_wakeup: wifi-wakeup {
+		compatible = "gpio-keys";
+
+		status = "disabled";
+
+		wifi-wake {
+			label = "Wi-Fi Wake Up";
+			linux,code = <KEY_WAKEUP>;
+			wakeup-source;
+
+			interrupts-extended = <&pcal6534 3 IRQ_TYPE_EDGE_FALLING>;	/* WIFI_SDIO_WAKE */
+			interrupt-names = "irq";
+		};
+
+		bt-wake {
+			label = "BT Wake Up";
+			linux,code = <KEY_WAKEUP>;
+			wakeup-source;
+
+			interrupts-extended = <&pcal6534 6 IRQ_TYPE_EDGE_FALLING>;	/* BT_HOST_WAKE */
+			interrupt-names = "irq";
+		};
+	};
+
 	display-subsystem {
 		status = "disabled";
 	};
@@ -169,6 +193,11 @@
 
 	phy-mode = "rgmii-id";
 	phy-handle = <&ethphy1>;
+
+	/* eqos has no fused MAC (eth_mac2): fec MAC + 1 */
+	nvmem-cells = <&eth_mac1>;
+	nvmem-cell-names = "mac-address";
+	nvmem-mac-offset = <1>;
 
 	status = "okay";
 
