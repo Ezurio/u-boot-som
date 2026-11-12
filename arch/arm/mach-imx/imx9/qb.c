@@ -397,6 +397,10 @@ int imx_qb(const char *ifname, const char *dev, bool save)
 
 void spl_imx_qb_save(void)
 {
+	/* No new training data (training skipped), nothing to save */
+	if (!imx_qb_check())
+		return;
+
 	/* Save QB data on current boot device */
 	if (imx_qb("auto", "", true))
 		printf("QB save failed\n");
