@@ -250,7 +250,7 @@ int erase_ddr(struct dram_cfg_param *data, int data_size,
  * of patches is applied to them in place. The values it replaces are kept in
  * ddr_saved[], which allows to take the set back.
  */
-#define DDR_SAVED_MAX	64
+#define DDR_SAVED_MAX	80
 
 static u32 ddr_saved[DDR_SAVED_MAX];
 
@@ -408,9 +408,6 @@ int restore_ddr(struct dram_cfg_param *data, int data_size,
 }
 
 #if defined(CONFIG_XPL_BUILD)
-#define MEMORY_FUSE_BANK	14
-#define MEMORY_FUSE_WORD	3
-
 static const struct ddr_variant *ddr_find(const struct ddr_config *cfg, u32 id)
 {
 	int i;
@@ -534,10 +531,11 @@ void imx_ddr_init(const struct ddr_config *cfg)
 	} else {
 		/* The memory fuse is only defined for the i.MX8M boards */
 		if (!IS_ENABLED(CONFIG_ARCH_IMX9))
-			fuse_read(MEMORY_FUSE_BANK, MEMORY_FUSE_WORD, &ctrl);
+			fuse_read(cfg->fuse_bank, cfg->fuse_word, &ctrl);
 
 		v = ddr_find(cfg, ctrl & 0xff);
-		if (!v) {
+		/* Nothing to detect with a single variant */
+		if (!v && cfg->num > 1) {
 			v = ddr_autodetect(cfg);
 			done = v;
 		}

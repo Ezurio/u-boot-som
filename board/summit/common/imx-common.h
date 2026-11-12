@@ -69,6 +69,9 @@ struct ddr_config {
 	const struct ddr_variant *manual;
 	int num_manual;
 	u8 id;			/* variant selected by the config, 0 is none */
+	/* Where the memory fuse is, i.MX8M only */
+	u8 fuse_bank;
+	u8 fuse_word;
 	/* Put the tables into the state of a variant, or back to the base */
 	void (*patch)(u32 id, bool apply);
 	/* Optional, bring the DDR back to reset after a failed autodetect try */

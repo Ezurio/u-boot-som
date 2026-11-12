@@ -17,10 +17,10 @@
 		stdout-path = &uart2;
 	};
 
+	/* Bank 0 up to 3GB, bank 1 the rest above 4GB. Sizes are filled in by SPL */
 	memory@40000000 {
 		device_type = "memory";
-		reg = <0x0 0x40000000 0 0x80000000>,
-		      <0x1 0x00000000 0 0x80000000>;
+		reg = <0x0 0x40000000 0 0>, <0x1 0x00000000 0 0>;
 	};
 
 	// M.2 E-key
@@ -154,22 +154,6 @@
 
 &A53_3 {
 	cpu-supply = <&buck2>;
-};
-
-&cpu_alert0 {
-	temperature = <95000>;
-};
-
-&cpu_crit0 {
-	temperature = <105000>;
-};
-
-&soc_alert0 {
-	temperature = <95000>;
-};
-
-&soc_crit0 {
-	temperature = <105000>;
 };
 
 &i2c1 {

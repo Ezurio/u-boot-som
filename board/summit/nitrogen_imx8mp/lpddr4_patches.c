@@ -192,6 +192,8 @@ static const struct ddr_config ddr_config = {
 #elif defined(CONFIG_NITROGEN_IMX8MP_8GB)
 	.id = DDR_PATCH_8GB,
 #endif
+	.fuse_bank = 14,
+	.fuse_word = 3,
 	.patch = ddr_variant,
 };
 

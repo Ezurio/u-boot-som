@@ -5,6 +5,7 @@
 #
 
 obj-y += ctp_imx8mp.o
+obj-y += lpddr4_patches.o
 obj-y += ../common/imx-common.o
 
 ifdef CONFIG_SPL_BUILD

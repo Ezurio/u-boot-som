@@ -16,7 +16,7 @@
 #include <asm/mach-imx/boot_mode.h>
 
 extern struct dram_timing_info dram_timing;
-extern void summitsom_imx8mp_ddr_patch(void);
+void summitsom_imx8mp_dram_init(void);
 
 int spl_board_boot_device(enum boot_device boot_dev_spl)
 {
@@ -25,11 +25,7 @@ int spl_board_boot_device(enum boot_device boot_dev_spl)
 
 void spl_dram_init(void)
 {
-	/* Apply patches on top of 4GB base configuration */
-	summitsom_imx8mp_ddr_patch();
-
-	/* Initialize DDR with patched configuration */
-	ddr_init(&dram_timing);
+	summitsom_imx8mp_dram_init();
 }
 
 void spl_board_init(void)

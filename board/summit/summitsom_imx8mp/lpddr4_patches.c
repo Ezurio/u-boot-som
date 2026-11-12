@@ -5,10 +5,14 @@
  * These patches apply size-specific updates on top of the 4GB DDR tables.
  */
 
-#include <linux/types.h>
 #include <linux/sizes.h>
-#include <fuse.h>
+#include <linux/errno.h>
+#include <asm/global_data.h>
+#include "../common/imx-common.h"
 
+DECLARE_GLOBAL_DATA_PTR;
+
+/* Values of the memory fuse, bank 14 word 0 */
 enum summitsom_imx8mp_ddr_patch_control {
 	DDR_PATCH_1GB = 1,
 	DDR_PATCH_2GB = 2,
@@ -21,8 +25,6 @@ enum summitsom_imx8mp_ddr_patch_control {
 #define MEMORY_FUSE_WORD 0
 
 #if defined(CONFIG_XPL_BUILD)
-
-#include "../common/imx-common.h"
 
 extern struct dram_timing_info dram_timing;
 
@@ -119,105 +121,103 @@ static struct dram_cfg_param ddr_fsp_common_512mb_patch[] = {
 	{0x54039, 0x3336},   /* Message block parameters */
 };
 
-/* Helper function to patch all FSP messages with the same configuration */
-static void patch_all_fsp(struct dram_timing_info *timing,
-			  struct dram_cfg_param *patch, int patch_size)
+/*
+ * The 4GB base tables are patched for the other variants. The patches of the
+ * FSP tables go to all of them, as they always did.
+ */
+static const struct ddr_patch ddr_set_2gb[] = {
+	DDR_PATCH(DDR_TBL_DDRC, ddr_ddrc_cfg_2gb_patch),
+	DDR_PATCH(DDR_TBL_FSP_ALL, ddr_fsp_common_2gb_patch),
+};
+
+static const struct ddr_patch ddr_set_1gb[] = {
+	DDR_PATCH(DDR_TBL_DDRC, ddr_ddrc_cfg_1gb_patch),
+	DDR_PATCH(DDR_TBL_FSP_ALL, ddr_fsp_common_1gb_patch),
+};
+
+static const struct ddr_patch ddr_set_512mb[] = {
+	DDR_PATCH(DDR_TBL_DDRC, ddr_ddrc_cfg_512mb_patch),
+	DDR_PATCH(DDR_TBL_PHY, ddr_ddrphy_cfg_512mb_patch),
+	DDR_PATCH(DDR_TBL_PIE, ddr_phy_pie_512mb_patch),
+	DDR_PATCH(DDR_TBL_FSP_ALL, ddr_fsp_common_512mb_patch),
+};
+
+#define DDR_APPLY(set)	ddr_patch_set(&dram_timing, set, ARRAY_SIZE(set), apply)
+
+/*
+ * Put the 4GB base tables into the state required for a variant, or back
+ * to the base state. Everything is done in place, a variant must be
+ * reverted before the next one is applied.
+ */
+static void ddr_variant(u32 id, bool apply)
 {
-	for (unsigned int i = 0; i < timing->fsp_msg_num; i++) {
-		patch_ddr(timing->fsp_msg[i].fsp_cfg,
-			  timing->fsp_msg[i].fsp_cfg_num,
-			  patch, patch_size);
+	switch (id) {
+	case DDR_PATCH_2GB:
+	case DDR_PATCH_2GB_R2:
+		DDR_APPLY(ddr_set_2gb);
+		break;
+	case DDR_PATCH_1GB:
+		DDR_APPLY(ddr_set_1gb);
+		break;
+	case DDR_PATCH_512MB:
+		DDR_APPLY(ddr_set_512mb);
+		break;
+	default:
+		/* 4GB base config, no patches needed */
+		break;
 	}
 }
 
 /*
- * Apply DDR configuration patches for different memory sizes
- * Base configuration is 4GB @ 4000MHz
+ * Tried from the largest to the smallest, the smallest is used when nothing
+ * matches. The mr8 is the LPDDR4 MR8 density of the part, the type bits are
+ * ignored as the parts of the variants differ in them.
  */
-void summitsom_imx8mp_ddr_patch(void)
+static const struct ddr_variant ddr_variants[] = {
+	{ DDR_PATCH_4GB, SZ_4G, 0x10, "4GB" },
+	{ DDR_PATCH_2GB, SZ_2G, 0x10, "2GB" },
+	{ DDR_PATCH_1GB, SZ_1G, 0x08, "1GB" },
+	{ DDR_PATCH_512MB, SZ_512M, 0x00, "512MB" },
+};
+
+/* Same timing as 2GB, cannot be told from it, config or fuse only */
+static const struct ddr_variant ddr_manual[] = {
+	{ DDR_PATCH_2GB_R2, SZ_2G, 0, "2GB R2" },
+};
+
+static const struct ddr_config ddr_config = {
+	.timing = &dram_timing,
+	.variants = ddr_variants,
+	.num = ARRAY_SIZE(ddr_variants),
+	.manual = ddr_manual,
+	.num_manual = ARRAY_SIZE(ddr_manual),
+	.fuse_bank = MEMORY_FUSE_BANK,
+	.fuse_word = MEMORY_FUSE_WORD,
+	.patch = ddr_variant,
+};
+
+void summitsom_imx8mp_dram_init(void)
 {
-	u32 ctrl = 0;
-
-	fuse_read(MEMORY_FUSE_BANK, MEMORY_FUSE_WORD, &ctrl);
-
-	switch (ctrl & 0xff) {
-	case DDR_PATCH_2GB:
-	case DDR_PATCH_2GB_R2:
-		patch_ddr(dram_timing.ddrc_cfg, dram_timing.ddrc_cfg_num,
-			  ddr_ddrc_cfg_2gb_patch,
-			  ARRAY_SIZE(ddr_ddrc_cfg_2gb_patch));
-		patch_all_fsp(&dram_timing, ddr_fsp_common_2gb_patch,
-			      ARRAY_SIZE(ddr_fsp_common_2gb_patch));
-		break;
-
-	case DDR_PATCH_1GB:
-		patch_ddr(dram_timing.ddrc_cfg, dram_timing.ddrc_cfg_num,
-			  ddr_ddrc_cfg_1gb_patch,
-			  ARRAY_SIZE(ddr_ddrc_cfg_1gb_patch));
-		patch_all_fsp(&dram_timing, ddr_fsp_common_1gb_patch,
-			      ARRAY_SIZE(ddr_fsp_common_1gb_patch));
-		break;
-
-	case DDR_PATCH_512MB:
-		patch_ddr(dram_timing.ddrc_cfg, dram_timing.ddrc_cfg_num,
-			  ddr_ddrc_cfg_512mb_patch,
-			  ARRAY_SIZE(ddr_ddrc_cfg_512mb_patch));
-		patch_ddr(dram_timing.ddrphy_cfg, dram_timing.ddrphy_cfg_num,
-			  ddr_ddrphy_cfg_512mb_patch,
-			  ARRAY_SIZE(ddr_ddrphy_cfg_512mb_patch));
-		patch_ddr(dram_timing.ddrphy_pie, dram_timing.ddrphy_pie_num,
-			  ddr_phy_pie_512mb_patch,
-			  ARRAY_SIZE(ddr_phy_pie_512mb_patch));
-		patch_all_fsp(&dram_timing, ddr_fsp_common_512mb_patch,
-			      ARRAY_SIZE(ddr_fsp_common_512mb_patch));
-		break;
-
-	case DDR_PATCH_4GB:
-		/* No patches needed - 4GB is the base configuration */
-		break;
-
-	default:
-		/* Use 4GB as default */
-		ctrl = DDR_PATCH_4GB;
-		break;
-	}
-}
-
-#else /* CONFIG_XPL_BUILD */
-
-int board_phys_sdram_size(phys_size_t *size)
-{
-	u32 ctrl = 0;
-
-	if (!size)
-		return -EINVAL;
-
-	fuse_read(MEMORY_FUSE_BANK, MEMORY_FUSE_WORD, &ctrl);
-
-	switch (ctrl & 0xff) {
-	case DDR_PATCH_1GB:
-		*size = SZ_1G;
-		break;
-
-	case DDR_PATCH_2GB:
-	case DDR_PATCH_2GB_R2:
-		*size = SZ_2G;
-		break;
-
-	case DDR_PATCH_4GB:
-		*size = SZ_4G;
-		break;
-
-	case DDR_PATCH_512MB:
-		*size = SZ_512M;
-		break;
-
-	default:
-		*size = SZ_4G;
-		break;
-	}
-
-	return 0;
+	imx_ddr_init(&ddr_config);
 }
 
 #endif /* CONFIG_XPL_BUILD */
+
+/*
+ * SPL: the size found by the DRAM init above goes to gd->ram_size, the
+ * generic SPL_ATF code then fills the memory node of the device tree from
+ * gd->dram[]. The dts node must have room for both banks.
+ * U-Boot proper: the size is read back from the device tree SPL has patched.
+ */
+int board_phys_sdram_size(phys_size_t *size)
+{
+	if (!size)
+		return -EINVAL;
+
+	if (!IS_ENABLED(CONFIG_XPL_BUILD))
+		return imx_dt_sdram_size(size);
+
+	*size = gd->ram_size;
+
+	return 0;
+}

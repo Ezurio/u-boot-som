@@ -135,3 +135,30 @@
 &usb3_1 {
 	status = "disabled";
 };
+
+/*
+ * Let SPL start BL31 through the generic SPL_ATF code: BL31 is the firmware
+ * SPL jumps to, U-Boot and OP-TEE are loaded as its loadables.
+ */
+&binman_imx_fit {
+	images {
+		uboot {
+			os = "u-boot";
+		};
+
+		atf {
+			os = "arm-trusted-firmware";
+		};
+	};
+
+	configurations {
+		@config-SEQ {
+			firmware = "atf";
+#ifdef CONFIG_OPTEE
+			loadables = "uboot", "tee";
+#else
+			loadables = "uboot";
+#endif
+		};
+	};
+};

@@ -19,9 +19,11 @@ int spl_board_boot_device(enum boot_device boot_dev_spl)
 	return BOOT_DEVICE_BOOTROM;
 }
 
+void ctp_imx8mp_dram_init(void);
+
 void spl_dram_init(void)
 {
-	ddr_init(&dram_timing);
+	ctp_imx8mp_dram_init();
 }
 
 void spl_board_init(void)
