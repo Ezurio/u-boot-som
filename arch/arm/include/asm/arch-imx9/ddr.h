@@ -144,6 +144,7 @@ struct ddrphy_qb_state {
 	u16 csr[DDRPHY_QB_CSR_SIZE];
 	u16 acsm[DDRPHY_QB_ACSM_SIZE];
 	u16 pst[DDRPHY_QB_PST_SIZE];
+	u32 variant;			/* DDR variant the data was trained for */
 };
 
 void ddr_load_train_firmware(enum fw_type type);
