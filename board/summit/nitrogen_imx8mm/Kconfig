@@ -41,8 +41,9 @@ config NITROGEN_IMX8MM_NOMINAL
 	  2000 MT/s (1000 MHz) instead of 3000 MT/s (1500 MHz).
 
 	  The SPL also updates the DDRC OPP table of the kernel DT to the
-	  lower DRAM clock and drops the CPU OPPs that need more than the
-	  nominal 0.85V. Without it, the DDRC OPP table of the DT is updated
-	  to the overdrive DRAM clock.
+	  lower DRAM clock, drops the CPU OPPs that need more than the
+	  nominal 0.85V and lowers the GPU (800 MHz) and VPU (400 MHz)
+	  clocks to what the nominal rails can run. Without it, the DDRC OPP
+	  table of the DT is updated to the overdrive DRAM clock.
 
 endif
