@@ -33,17 +33,4 @@ config NITROGEN_IMX8MM_4GB
 
 endchoice
 
-config NITROGEN_IMX8MM_NDM
-	bool "Nominal drive mode (NDM)"
-	help
-	  Run the i.MX8MM in nominal drive mode instead of overdrive: the DRAM, GPU
-	  and VPU rails are 0.85V instead of 0.95V, and LPDDR4 runs at
-	  2000 MT/s (1000 MHz) instead of 3000 MT/s (1500 MHz).
-
-	  The SPL also updates the DDRC OPP table of the kernel DT to the
-	  lower DRAM clock, drops the CPU OPPs that need more than the
-	  NDM 0.85V and lowers the GPU (800 MHz) and VPU (400 MHz)
-	  clocks to what the NDM rails can run. Without it, the DDRC OPP
-	  table of the DT is updated to the overdrive DRAM clock.
-
 endif

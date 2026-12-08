@@ -25,7 +25,7 @@ extern struct dram_timing_info dram_timing;
 
 static struct dram_cfg_param ddr_ddrc_cfg_1gb_patch[] = {
 	{0x3d400000, 0xa1081020},
-	{0x3d400020, IS_ENABLED(CONFIG_NITROGEN_IMX8MM_NDM) ? 0x121 : 0x223},
+	{0x3d400020, IS_ENABLED(CONFIG_SUMMIT_IMX8M_NDM) ? 0x121 : 0x223},
 	{0x3d40020c, 0x1f000000},
 	{0x3d400204, 0x70707},
 	{0x3d400214, 0x6060606},

@@ -36,7 +36,7 @@ void nitrogen_imx8mm_ddr_patch(void);
 #define PF8100_VOLT_0V95	0x58
 
 /* The DRAM and VPU rails are 0.85V in NDM, else 0.95V */
-#define VDD_DRAM_VPU	(IS_ENABLED(CONFIG_NITROGEN_IMX8MM_NDM) ? \
+#define VDD_DRAM_VPU	(IS_ENABLED(CONFIG_SUMMIT_IMX8M_NDM) ? \
 			 PF8100_VOLT_0V85 : PF8100_VOLT_0V95)
 
 int spl_board_boot_device(enum boot_device boot_dev_spl)

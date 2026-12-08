@@ -1,2 +1,2 @@
 #include <configs/nitrogen_imx8mm_2g_defconfig>
-#include <configs/nitrogen_imx8mm_ndm.config>
+#include <configs/summit_imx8m_ndm.config>

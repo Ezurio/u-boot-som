@@ -50,3 +50,17 @@ config SUMMIT_AHAB_AUTO_LOCK
 		OEM locked enforces the full set of security policies and is
 		irreversible.  Do not enable this until the OEM closed state
 		has been validated on the target hardware.
+
+config SUMMIT_IMX8M_NDM
+	bool "i.MX8M Mini nominal drive mode (NDM)"
+	depends on IMX8MM
+	help
+	  Run the i.MX8M Mini in nominal drive mode (NDM) instead of overdrive,
+	  with the lower rail voltages, DRAM speed and clocks of the NDM.
+	  The DRAM tables are in lpddr4_timing_ndm.c of the board.
+
+	  The DRAM, GPU and VPU rails are 0.85V instead of 0.95V, and
+	  LPDDR4 runs at 2000 MT/s instead of 3000 MT/s. The SPL updates the
+	  DDRC OPP table of the kernel DT to the lower DRAM clock, drops the
+	  CPU OPPs that need more than 0.85V and lowers the GPU (800 MHz) and
+	  VPU (400 MHz) clocks to what the NDM rails can run.
