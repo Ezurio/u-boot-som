@@ -20,6 +20,7 @@ void nitrogen_imx8mm_ddr_patch(void);
 
 #define PF8100	0x08
 #define SW1_CONFIG2 0x4e
+#define SW1_VOLT	0x51
 #define SW2_VOLT	0x59
 #define SW3_CONFIG2	0x5e
 #define SW3_VOLT	0x61
@@ -90,6 +91,7 @@ static int power_init_board(void)
 		u8 clr;
 		u8 set;
 	} cmds[] = {
+		{ SW1_VOLT,     0xff, PF8100_VOLT_0V85 }, // SOC, 0.85V typical with PCIe, boots at 0.8V
 		{ SW2_VOLT,     0xff, VDD_DRAM_VPU }, // DRAM
 		{ SW3_VOLT,     0xff, PF8100_VOLT_0V85 }, // ARM, 1.2GHz in U-Boot, Linux scales it
 		{ SW4_VOLT,     0xff, 0x50 }, // AUX/GPU 0.9V - (0.9 − 0.4) / 0.00625
