@@ -1,0 +1,2 @@
+#include <configs/nitrogen_imx8mm_1g_defconfig>
+#include <configs/nitrogen_imx8mm_nominal.config>

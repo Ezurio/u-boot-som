@@ -136,6 +136,10 @@ void ddrphy_init_set_dfi_clk(unsigned int drate)
 		dram_pll_init(MHZ(600));
 		dram_disable_bypass();
 		break;
+	case 2000:
+		dram_pll_init(MHZ(500));
+		dram_disable_bypass();
+		break;
 	case 1866:
 		dram_pll_init(MHZ(466));
 		dram_disable_bypass();

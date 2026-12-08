@@ -30,6 +30,14 @@ void nitrogen_imx8mm_ddr_patch(void);
 #define LDO2_CONFIG2	0x8c
 #define LDO3_CONFIG2	0x92
 
+/* PF8100 SWx_VOLT: (V - 0.4) / 0.00625 */
+#define PF8100_VOLT_0V85	0x48
+#define PF8100_VOLT_0V95	0x58
+
+/* The DRAM and VPU rails are 0.85V in nominal mode, else 0.95V */
+#define VDD_DRAM_VPU	(IS_ENABLED(CONFIG_NITROGEN_IMX8MM_NOMINAL) ? \
+			 PF8100_VOLT_0V85 : PF8100_VOLT_0V95)
+
 int spl_board_boot_device(enum boot_device boot_dev_spl)
 {
 	switch (boot_dev_spl) {
@@ -82,10 +90,10 @@ static int power_init_board(void)
 		u8 clr;
 		u8 set;
 	} cmds[] = {
-		{ SW2_VOLT,     0xff, 0x58 }, // DRAM/GPU 0.95V - (0.95 − 0.4) / 0.00625
-		{ SW3_VOLT,     0xff, 0x48 }, // ARM 0.85V - (0.85 − 0.4) / 0.00625, 1.2GHz in U-Boot, Linux scales it
+		{ SW2_VOLT,     0xff, VDD_DRAM_VPU }, // DRAM
+		{ SW3_VOLT,     0xff, PF8100_VOLT_0V85 }, // ARM, 1.2GHz in U-Boot, Linux scales it
 		{ SW4_VOLT,     0xff, 0x50 }, // AUX/GPU 0.9V - (0.9 − 0.4) / 0.00625
-		{ SW5_VOLT,     0xff, 0x58 }, // VPU 0.95V - (0.95 − 0.4) / 0.00625
+		{ SW5_VOLT,     0xff, VDD_DRAM_VPU }, // VPU
 		{ LDO2_CONFIG2, 0x18, 0x18 }, // VSELECT On
 		{ SW1_CONFIG2,  0x1f, 0x1f }, // Phase 0, Max current
 		{ SW3_CONFIG2,  0x20, 0x20 }, // Fast Slew Rate

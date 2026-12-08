@@ -109,9 +109,39 @@ int ft_adjust_for_smarc_rev2(void *blob)
 	return 0;
 }
 
+/*
+ * The DT has the 3000 MT/s OPPs, lower the ones the nominal mode can't run.
+ * The driver of the DDRC checks the OPPs against the frequencies of BL31,
+ * the DRAM clock is a quarter of the 2000 MT/s of the nominal DDR tables.
+ */
+static void ft_fixup_nominal_opp(void *blob)
+{
+	static const char * const cpu_opps[] = {
+		"/opp-table/opp-1600000000",
+		"/opp-table/opp-1800000000",
+	};
+	int i, opp;
+
+	opp = fdt_path_offset(blob, "/soc@0/memory-controller@3d400000/opp-table/opp-750000000");
+	if (opp >= 0) {
+		fdt_set_name(blob, opp, "opp-500000000");
+		fdt_setprop_u64(blob, opp, "opp-hz", 500000000);
+	}
+
+	/* The CPU can't go above 1.2GHz (0.85V) with the nominal rails */
+	for (i = 0; i < ARRAY_SIZE(cpu_opps); i++) {
+		opp = fdt_path_offset(blob, cpu_opps[i]);
+		if (opp >= 0)
+			fdt_del_node(blob, opp);
+	}
+}
+
 int ft_board_setup(void *blob, struct bd_info *bd)
 {
 	int ret;
+
+	if (IS_ENABLED(CONFIG_NITROGEN_IMX8MM_NOMINAL))
+		ft_fixup_nominal_opp(blob);
 
 	/* Check if board compatible is summit,imx8mm-nitrogen-smarc */
 	ret = fdt_node_check_compatible(blob, 0,
