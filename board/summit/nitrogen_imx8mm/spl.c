@@ -83,7 +83,7 @@ static int power_init_board(void)
 		u8 set;
 	} cmds[] = {
 		{ SW2_VOLT,     0xff, 0x58 }, // DRAM/GPU 0.95V - (0.95 − 0.4) / 0.00625
-		{ SW3_VOLT,     0xff, 0x58 }, // ARM 0.95V - (0.95 − 0.4) / 0.00625
+		{ SW3_VOLT,     0xff, 0x48 }, // ARM 0.85V - (0.85 − 0.4) / 0.00625, 1.2GHz in U-Boot, Linux scales it
 		{ SW4_VOLT,     0xff, 0x50 }, // AUX/GPU 0.9V - (0.9 − 0.4) / 0.00625
 		{ SW5_VOLT,     0xff, 0x58 }, // VPU 0.95V - (0.95 − 0.4) / 0.00625
 		{ LDO2_CONFIG2, 0x18, 0x18 }, // VSELECT On
