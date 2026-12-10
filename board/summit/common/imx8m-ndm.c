@@ -2,8 +2,8 @@
 /*
  * i.MX8MM nominal drive mode (NDM): update the kernel DT for the 0.85V rails
  *
- * The kernel DT has the overdrive clocks and CPU OPPs. The NDM rails can't run
- * them, so lower them to the NDM limits.
+ * The kernel DT has the overdrive clocks. The NDM rails can't run them, so
+ * lower them to the NDM limits. The CPU OPPs are left to the kernel.
  *
  * Copyright 2025 Ezurio LLC
  */
@@ -39,23 +39,12 @@ static void ft_set_cell(void *blob, const char *path, const char *prop,
  */
 static void imx8mm_ndm_fixup(void *blob)
 {
-	static const char * const cpu_opps[] = {
-		"/opp-table/opp-1600000000",
-		"/opp-table/opp-1800000000",
-	};
-	int i, opp;
+	int opp;
 
 	opp = fdt_path_offset(blob, "/soc@0/memory-controller@3d400000/opp-table/opp-750000000");
 	if (opp >= 0) {
 		fdt_set_name(blob, opp, "opp-500000000");
 		fdt_setprop_u64(blob, opp, "opp-hz", 500000000);
-	}
-
-	/* The CPU can't go above 1.2GHz (0.85V) with the NDM rails */
-	for (i = 0; i < ARRAY_SIZE(cpu_opps); i++) {
-		opp = fdt_path_offset(blob, cpu_opps[i]);
-		if (opp >= 0)
-			fdt_del_node(blob, opp);
 	}
 
 	/* The GPU is 800MHz (1GHz in overdrive), 3D and 2D share the PLL */
